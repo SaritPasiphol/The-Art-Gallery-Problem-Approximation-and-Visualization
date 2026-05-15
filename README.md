@@ -32,4 +32,4 @@ pip install -r requirements.txt
 python src/main.py
 
 To run the interactive UI (Drag vertices with left-click, split edges with right-click):
-python src/interactive_main.py
+python demo/interactive_main.py

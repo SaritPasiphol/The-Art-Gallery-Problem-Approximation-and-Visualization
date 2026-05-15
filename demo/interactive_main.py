@@ -1,6 +1,13 @@
 import json
 import os
+import sys
 import math
+
+project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+src_path = os.path.join(project_root, "src")
+if src_path not in sys.path:
+    sys.path.insert(0, src_path)
+
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import numpy as np
@@ -150,7 +157,6 @@ class InteractiveGallery:
         self.fig.canvas.draw_idle()
 
 if __name__ == "__main__":
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     # Load the polygon_20.json for a good starting size
     filepath = os.path.join(project_root, "data", "synthetic", "polygon_20.json")
     
