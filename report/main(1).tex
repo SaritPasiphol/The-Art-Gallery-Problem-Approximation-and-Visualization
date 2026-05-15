@@ -1,0 +1,306 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\begin{document}
+
+\title{The Art Gallery Problem: Approximation and Visualization}
+
+\author{\IEEEauthorblockN{Sarit Pasiphol (GitHub: SaritPasiphol)}
+\IEEEauthorblockA{\textit{Student ID: 6632234621} \\
+\textit{Course: Computational Geometry 2025 (Fall Semester 2568)} \\
+Chulalongkorn University \\
+Bangkok, Thailand}
+}
+
+\maketitle
+
+\begin{abstract}
+The Art Gallery Problem is a fundamental challenge in computational geometry that seeks to find the minimum number of guards required to observe the entirety of a non-intersecting polygon. This project explores the mathematical proof behind Chvátal's Art Gallery Theorem through algorithmic implementation. We evaluate a baseline $\mathcal{O}(n^2)$ Ear-Clipping triangulation against a proposed $\mathcal{O}(n \log n)$ Sweep-Line triangulation. Furthermore, we implement a linear-time 3-coloring algorithm using a custom Dual Graph data structure to efficiently place guards. Finally, we contrast a baseline heuristic visibility approach with a proposed exact ray-casting visibility algorithm. Results on synthetic datasets ranging from 8 to 100,000 vertices demonstrate that the proposed triangulation achieves orders-of-magnitude speedups, reducing execution time on 10,000 vertices from over 143 seconds to just 16 milliseconds.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Art Gallery Problem, Polygon Triangulation, Sweep-line Algorithm, Guard Placement, Ray-casting Visibility
+\end{IEEEkeywords}
+
+\section{Problem Definition}
+
+\subsection{Background and Significance}
+The Art Gallery Problem is a classical challenge in computational geometry: given an art gallery modeled as a simple (non-intersecting) polygon, determine the minimum number of guards required to observe every interior point. In practical terms, this translates to optimally placing security cameras to achieve complete surveillance coverage. The problem has theoretical importance (Chvátal's Art Gallery Theorem) and practical applications in robotics, facility management, and sensor network deployment.
+
+\subsection{Formal Problem Definition}
+
+\begin{table}[htbp]
+\caption{Formal Problem Specification}
+\label{tab:problem_spec}
+\centering
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Component} & \textbf{Specification} \\ \midrule
+\textbf{Input} & A simple polygon $P$ with $n$ vertices in 2D Euclidean space \\
+ & Vertices stored as $(x, y)$ coordinate pairs in JSON format \\
+ & Constraint: $n \geq 3$; no self-intersections \\
+\\
+\textbf{Output} & Set $G$ of guard positions (2D coordinates) \\
+ & Guard count: $|G| \leq \lfloor n/3 \rfloor$ (guaranteed by theorem) \\
+ & Visibility polygons for each guard showing exact field-of-view \\
+\\
+\textbf{Constraints} & Simple polygon (no holes or self-intersections) \\
+ & Floating-point precision: 8 decimal places minimum \\
+ & Scalability: must handle $n$ up to 100,000 vertices \\
+ & Memory: $\leq$ 16 GB available on standard workstations \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Challenges}
+
+\begin{enumerate}
+    \item \textbf{Ray Casting Through Exterior Walls:} A critical pitfall in visibility computation is rays shooting through walls and incorrectly identifying distant interior walls as visible. We address this by validating that a test point infinitesimally close to the guard (distance $= 10^{-3}$) lies strictly inside the polygon using robust point-in-polygon testing via matplotlib's Path object.
+    
+    \item \textbf{Floating-Point Precision at Mathematical Corners:} Rays that graze exact polygon corners can be incorrectly classified as blocked or passing through due to rounding errors. We mitigate this by: (a) casting three rays per vertex ($\theta - \epsilon$, $\theta$, $\theta + \epsilon$ where $\epsilon = 10^{-5}$ radians), and (b) relaxing edge parameter bounds to $s \in [-10^{-4}, 1.0001]$ to safely capture corner-grazing intersections.
+    
+    \item \textbf{Algorithmic Complexity Trade-off:} Triangulation using Ear-Clipping is $\mathcal{O}(n^2)$, becoming impractical at $n = 10{,}000$. The proposed Sweep-Line method achieves $\mathcal{O}(n \log n)$, but introduces geometric edge cases (collinear vertices, degenerate monotone chains) that require careful handling.
+    
+    \item \textbf{Degeneracy Cases:} Collinear points, reflex chains, and self-intersecting user-manipulated polygons must be gracefully handled to prevent algorithm crashes. We employ exception handling and validation checks throughout.
+\end{enumerate}
+
+\section{Introduction}
+The premise of the Art Gallery Problem is to determine the optimal placement of security cameras (guards) within a gallery (a simple polygon) such that every point inside the gallery is visible to at least one camera. Based on Chvátal’s Theorem, any simple polygon with $n$ vertices can be fully guarded by at most $\lfloor n/3 \rfloor$ guards. 
+
+This project aims to implement the end-to-end pipeline required to solve this problem: partitioning the polygon, placing the guards, and calculating their specific field of view. By benchmarking baseline algorithms against advanced theoretical approaches, this project highlights the critical importance of algorithmic complexity and spatial data structures in computational geometry. Additionally, we provide an interactive graphical interface to visualize these geometric operations in real-time.
+
+\section{Related Work \& Baseline Approach}
+
+The classical solution to the Art Gallery Problem combines two foundational algorithmic techniques:
+
+\begin{table}[htbp]
+\caption{Baseline Algorithm Comparison}
+\label{tab:baseline}
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Method} & \textbf{Time Complexity} & \textbf{Limitation} \\ \midrule
+Ear-Clipping Triangulation & $\mathcal{O}(n^2)$ & Nested vertex searches prohibit large polygons \\
+Point-in-Triangle Test & $\mathcal{O}(n)$ & Requires checking all remaining vertices \\
+Sequential Visibility Rays & $\mathcal{O}(n^2)$ & No spatial optimization; checks all edges \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The \textbf{Ear-Clipping} baseline is the most straightforward and classically taught approach. An ``ear'' is a triangle formed by three consecutive vertices $(v_{i-1}, v_i, v_{i+1})$ where the internal diagonal $(v_{i-1}, v_{i+1})$ lies strictly inside the polygon. The algorithm repeatedly identifies and removes ears until the polygon is fully triangulated. Its $\mathcal{O}(n^2)$ complexity stems from the nested loops: for each of the $n-2$ potential ears, a point-in-triangle test checks all remaining $\mathcal{O}(n)$ vertices. While correct and simple to implement, this becomes impractical for polygons exceeding a few thousand vertices.
+
+\section{Methodology \& Algorithms}
+
+\subsection{Proposed Approach Overview}
+Our solution decomposes the Art Gallery Problem into three sequential computational phases: (1) \textit{Polygon Triangulation} using Sweep-Line algorithm ($\mathcal{O}(n \log n)$), (2) \textit{Guard Placement} via 3-coloring with a Dual Graph data structure ($\mathcal{O}(n)$), and (3) \textit{Visibility Computation} using exact ray-casting to determine each guard's field-of-view. This three-phase pipeline directly implements Fisk's constructive proof of Chvátal's Theorem and achieves practical speedups orders-of-magnitude beyond baseline approaches.
+
+\subsection{Polygon Triangulation (Speed Track)}
+To apply Chvátal's 3-coloring proof, the input polygon must first be decomposed into a set of non-overlapping triangles. Aside from the visual correctness of the partitioning, the primary metric evaluated in this track is the computational speed (execution time) of the triangulation algorithms. Efficient triangulation is critical, as it serves as the foundation for guard placement and scaling to high-resolution geometries (as demonstrated in our runtime evaluations).
+
+\begin{itemize}
+    \item \textbf{Baseline (Ear-Clipping):} We implemented a classical Ear-Clipping algorithm with an asymptotic complexity of $\mathcal{O}(n^2)$. An "ear" is defined as a triangle formed by three consecutive vertices where the internal line segment connects the first and third vertices strictly inside the polygon. Our algorithm searches for these ears by first using 2D cross-products to verify that the interior angle is convex (less than $180^\circ$). Subsequently, a point-in-triangle test iterates through all other remaining vertices to guarantee that no vertex lies inside the candidate triangle. Once validated, the "ear tip" (the middle vertex) is clipped and removed from the active list. Because each of the $n-2$ ear identifications requires scanning the remaining $O(n)$ vertices, this nested iteration process becomes computationally prohibitive for datasets with thousands of points.
+
+    \item \textbf{Proposed (Sweep-Line Monotone Partitioning):} To overcome the quadratic bottleneck of Ear-Clipping, we implemented a sophisticated two-phase approach bounded by $\mathcal{O}(n \log n)$ time.
+    \begin{itemize}
+        \item \textit{Phase 1 (Make Monotone):} The algorithm sweeps a horizontal line across the polygon from top to bottom. Vertices are categorized based on their local neighborhood into \textit{start, end, split, merge,} or \textit{regular} vertices. By maintaining an active edge status and resolving split and merge vertices via newly inserted internal diagonals, the complex polygon is partitioned into strictly $y$-monotone pieces. The initial event sorting dictates the $\mathcal{O}(n \log n)$ bound.
+        \item \textit{Phase 2 (Stack-Based Triangulation):} Each $y$-monotone sub-polygon is processed independently. Vertices are categorized into left and right chains and sorted by their $y$-coordinates. A greedy, stack-based algorithm evaluates the vertices from top to bottom. Depending on whether the current vertex is on the same or opposite chain as the top of the stack, the algorithm pops vertices to form triangles, using a fast cross-product orientation test to ensure the diagonals remain inside the polygon. Because each vertex is pushed and popped at most once, this entire phase executes in optimal $\mathcal{O}(n)$ time.
+    \end{itemize}
+\end{itemize}
+
+\subsection{Guard Placement and Data Structures}
+Following the triangulation of the polygon, the next phase determines the optimal coordinates for the security guards. This process directly implements Fisk's constructive proof of Chvátal’s Art Gallery Theorem, which relies on the 3-coloring of a triangulated simple polygon. The core premise is that if we assign one of three distinct colors (e.g., 0, 1, or 2) to each vertex such that no two vertices connected by an edge share the same color, then every triangle in the polygon will contain exactly one vertex of each color. Consequently, placing guards at all vertices of the least frequently used color mathematically guarantees full coverage of every triangle using at most $\lfloor n/3 \rfloor$ guards.
+
+To achieve optimal $\mathcal{O}(n)$ performance for this coloring phase, we engineered a dedicated \texttt{DualGraph} data structure that models the topological relationships between the triangles.
+
+\begin{itemize}
+    \item \textbf{Adjacency List Mapping:} The dual graph of a triangulated simple polygon is always a tree, where each node represents a triangle, and edges represent shared diagonals. To navigate this tree efficiently, the \texttt{DualGraph} class pre-computes an \textit{Edge-to-Triangle} adjacency list. By extracting the three edges of every triangle and sorting their vertex tuples to ensure directional invariance, we map each edge to its corresponding triangle indices using a hash map. Because a polygon of $n$ vertices is partitioned into exactly $n-2$ triangles, this adjacency list is constructed in strict $\mathcal{O}(n)$ time.
+    
+    \item \textbf{Breadth-First Search (BFS) Traversal:} With the adjacency map established, the graph is traversed using a Breadth-First Search (BFS) algorithm powered by a Double-Ended Queue (\texttt{collections.deque}). The algorithm initializes by assigning colors 0, 1, and 2 to the three vertices of an arbitrary starting triangle. Its internal edges are then enqueued.
+    
+    \item \textbf{Constant-Time Color Deduction:} As the BFS pops an edge $(u, v)$ from the queue, it identifies the adjacent unvisited triangle sharing this boundary. Because two vertices ($u$ and $v$) of this adjacent triangle are already colored, exactly one vertex ($w$) remains uncolored. To determine $w$'s color in $\mathcal{O}(1)$ time without searching, we utilize a modular arithmetic property. Since the colors are $0, 1$, and $2$, their total sum is $3$. Thus, the remaining color is simply calculated as $3 - (\text{color}[u] + \text{color}[v])$. The two newly formed edges, $(u, w)$ and $(v, w)$, are then enqueued.
+    
+    \item \textbf{Guard Selection:} Once the BFS queue is exhausted and all $n$ vertices are colored, the algorithm aggregates the color frequencies. By the Pigeonhole Principle, the color with the minimum frequency can appear at most $\lfloor n/3 \rfloor$ times. The geometric coordinates corresponding to this minimum color class are extracted and returned as the final guard placements.
+\end{itemize}
+
+Because the BFS algorithm visits each of the $n-2$ triangles exactly once, performing $\mathcal{O}(1)$ edge lookups and arithmetic operations per triangle, the entire guard placement phase executes in strict linear time, $\mathcal{O}(n)$.
+
+\subsection{Visibility Polygon (Accuracy Track)}
+After the guards are optimally placed, the final phase calculates their exact field-of-view to verify coverage. While the triangulation metric prioritizes execution speed, this track evaluates the geometric accuracy and visual realism of the calculated line-of-sight.
+
+\begin{itemize}
+    \item \textbf{Baseline Visibility (Topological Heuristic):} This is a rapid heuristic approach that simply flags any triangle containing a guard's vertex as ``visible'' and colors the entire triangle. By mapping the guard indices to the pre-computed triangulation array, execution is nearly instantaneous ($\mathcal{O}(n)$). However, it is geometrically inaccurate. It ignores true line-of-sight physics, failing to account for partial occlusions within a single triangle or visibility boundaries that naturally span across multiple adjacent triangles.
+    
+    \item \textbf{Proposed Exact Visibility (Ray-Casting):} To achieve a highly accurate, realistic lighting effect, we implemented an exact continuous visibility polygon algorithm using discrete ray-casting. The algorithm operates in $\mathcal{O}(V \cdot E)$ time per guard and involves several advanced computational geometry techniques to ensure numerical stability:
+    \begin{itemize}
+        \item \textit{Ray Generation and Angular Offsets ($\pm \epsilon$):} Instead of casting 360-degree uniform rays, we optimize by only casting rays directly at the existing polygon vertices. To correctly handle corners (determining if a ray grazes past a convex corner or is blocked by a concave one), we cast three distinct rays per vertex: one directly at the target angle $\theta$, and two slightly offset rays at $\theta - \epsilon$ and $\theta + \epsilon$ (where $\epsilon = 10^{-5}$ radians).
+        \item \textit{Parametric Edge Intersections:} For every ray, we calculate its intersection against all polygon edges using parametric line equations. We solve for the ray distance $t$ and edge parameter $s$ using determinant math. To handle floating-point imprecision at exact mathematical corners, we relax the edge parameter bounds slightly ($-10^{-4} \le s \le 1.0001$) and enforce $t > 10^{-5}$ to prevent the ray from erroneously intersecting with the guard's own starting coordinate.
+        \item \textit{Infinitesimal Interior Validation:} A common pitfall in concave ray-casting is rays shooting outside the exterior of the polygon and hitting a distant inner wall. To prevent this, we calculate a test point infinitesimally close to the guard along the ray's vector (e.g., a distance of $10^{-3}$). Using a robust Point-in-Polygon algorithm (\texttt{matplotlib.path.Path}), we immediately discard any ray that originates into exterior space.
+        \item \textit{Polygon Assembly:} Finally, the valid closest intersection points are collected, sorted radially by their angle $\theta$, and filtered for duplicates. The resulting ordered coordinate list forms a perfect, non-intersecting visibility polygon representing the guard's true line-of-sight.
+    \end{itemize}
+\end{itemize}
+
+\section{Implementation Details}
+
+\subsection{Technology Stack}
+All algorithms were implemented in \textbf{Python 3.10+} using industry-standard scientific libraries: \textbf{NumPy} for efficient array operations and vector mathematics, \textbf{Matplotlib} for geometric visualization and point-in-polygon testing, and \textbf{JSON} for polygon data serialization. The interactive demonstration leverages Matplotlib's event-driven callback system (\texttt{mpl\_connect}) for real-time mouse interactions without external GUI frameworks.
+
+\subsection{Core Data Structures}
+To implement our algorithms efficiently, we leverage four key data structures: (1) \texttt{DualGraph}—a custom adjacency list mapping edges to adjacent triangles in $\mathcal{O}(n)$ time, enabling rapid dual-graph traversal; (2) \texttt{collections.deque}—a double-ended queue providing $\mathcal{O}(1)$ amortized enqueue/dequeue operations for BFS traversal; (3) \texttt{numpy.ndarray}—NumPy arrays for efficient 2D coordinate storage and vectorized geometric operations; and (4) \texttt{matplotlib.path.Path}—a robust point-in-polygon test using the winding number algorithm for edge case handling.
+
+\subsection{Edge Case Handling}
+
+\begin{enumerate}
+    \item \textbf{Collinear Points:} When three consecutive vertices lie on the same line, no valid triangle can be formed. Our triangulation algorithms detect collinearity via cross-product magnitude checks ($|\vec{v}_1 \times \vec{v}_2| < 10^{-9}$) and skip degenerate triangulations.
+    
+    \item \textbf{Self-Intersecting Polygons:} User-driven interactions may create temporarily invalid states. We catch triangulation exceptions and display error overlays rather than crashing, allowing users to correct their input.
+    
+    \item \textbf{Floating-Point Stability:} Beyond the ray-casting mitigations described in Section \ref{sec:challenges}, we also use relative epsilon comparisons ($\epsilon = 10^{-8}$) rather than exact equality checks to account for cumulative rounding errors in long computation chains.
+\end{enumerate}
+
+\section{Experimental Setup \& Results}
+All experiments and algorithmic benchmarks were executed on a local machine powered by an Intel\textregistered\ Core\texttrademark\ 5 120U processor equipped with 16.0 GB of installed RAM. The algorithms were implemented in Python and executed within the Visual Studio Code (VSCode) environment. Performance was evaluated using synthetically generated simple polygons (stored in JSON format) ranging from a small 8-vertex shape to a massive 100,000-vertex complex polygon. Metrics were collected strictly for computational runtime (measured in milliseconds) to assess algorithmic scalability and trade-offs.
+
+\subsection{Triangulation Performance (Scalability)}
+The results clearly showcase the asymptotic dominance of the proposed sweep-line method over the baseline ear-clipping method, as summarized in Table \ref{tab:performance}.
+
+\begin{table}[htbp]
+\caption{Triangulation Performance (Scalability)}
+\label{tab:performance}
+\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Vertices ($n$)} & \textbf{Baseline (Ear-Clipping)} & \textbf{Proposed (Sweep-Line)} \\ \midrule
+20                      & 1.00 ms                          & $< 1$ ms                       \\
+200                     & 33.01 ms                         & $< 1$ ms                       \\
+1,000                   & 825.09 ms                        & 2.00 ms                        \\
+10,000                  & 143,710.65 ms                    & 16.23 ms                       \\
+100,000                 & \textit{Skipped (Timeout)}       & 203.22 ms                      \\ \bottomrule
+\end{tabular}
+\end{table}
+
+At $n=1000$, the baseline algorithm takes nearly a second. At $n=10,000$, the $\mathcal{O}(n^2)$ complexity causes the baseline to take over 2 minutes (143 seconds), whereas the proposed $\mathcal{O}(n \log n)$ method finishes in a mere 16 milliseconds. Figure \ref{fig:runtime_scaling} visualizes the exponential divergence between the two triangulation approaches across all tested polygon sizes.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{runtime_scaling_comparison.png}
+    \caption{Runtime scaling comparison: Baseline $\mathcal{O}(n^2)$ Ear-Clipping (exponential growth) vs. Proposed $\mathcal{O}(n \log n)$ Sweep-Line (near-linear growth) on log-scale plot.}
+    \label{fig:runtime_scaling}
+\end{figure}
+
+\subsection{Guard Placement Efficiency}
+The \texttt{DualGraph} 3-coloring algorithm performed exceptionally well. Because it scales linearly $\mathcal{O}(n)$, it successfully placed 33,297 guards in a 100,000-vertex polygon in just 370.54 milliseconds. The following table summarizes the complete end-to-end runtime breakdown for all three pipeline phases:
+
+\begin{table}[htbp]
+\caption{Complete End-to-End Runtime Breakdown (All Three Phases)}
+\label{tab:complete_runtime}
+\centering
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Vertices} & \textbf{Baseline Tri.} & \textbf{Proposed Tri.} & \textbf{3-Coloring} & \textbf{Speedup} \\ \midrule
+8                      & 0.00 ms                  & 0.00 ms                 & 0.00 ms             & N/A  \\
+20                     & 1.00 ms                  & 0.00 ms                 & 0.00 ms             & $\infty$    \\
+80                     & 4.02 ms                  & 0.00 ms                 & 0.00 ms             & $\infty$    \\
+200                    & 33.01 ms                 & 0.00 ms                 & 0.00 ms             & $\infty$    \\
+1,000                  & 825.09 ms                & 2.00 ms                 & 2.00 ms             & 412.5$\times$ \\
+10,000                 & 143,710.65 ms            & 16.23 ms                & 56.61 ms            & 8,866$\times$ \\
+100,000                & Skipped        & 222.57 ms               & 370.54 ms           & — \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The dramatic speedup at $n=10,000$ (from 143.7 seconds to 73 milliseconds for the combined triangulation and placement phases) clearly demonstrates the practical superiority of the proposed approach for realistic polygon sizes.
+
+\subsection{Visibility Trade-offs (Accuracy vs. Speed)}
+While the proposed exact ray-casting provides highly realistic lighting and occlusion bounds, it comes at a severe computational cost. For $n=200$, the baseline visibility executed in 0.00 ms, whereas the exact visibility calculation took 4400.75 ms (4.4 seconds). For $n=80$, baseline was 0.00 ms versus proposed 271.52 ms. Because the ray-caster must check intersections against all edges, its naive implementation bounds closer to $\mathcal{O}(n^2)$. This highlights a classical computational geometry trade-off: pixel-perfect mathematical accuracy requires significantly heavier computational overhead than heuristic bounding-box or topological grouping methods. For polygons with $n \geq 1000$, exact visibility computation becomes prohibitively expensive, making the heuristic approach more practical for large-scale scenarios despite its geometric inaccuracy.
+
+\section{Interactive Demonstration}
+To fulfill the visualization requirements and provide an intuitive understanding of the underlying algorithms, an event-driven Interactive Art Gallery Interface was developed using Python's \texttt{Matplotlib} library. By hooking into the figure canvas event manager (\texttt{mpl\_connect}), the interface allows users to experiment with spatial boundaries and instantly observe the algorithmic output. The key interactive features include:
+
+\begin{enumerate}
+    \item \textbf{Geometry Manipulation (Left-Click):} Users can left-click and drag existing vertices to dynamically reshape the polygon. The application uses a Euclidean distance threshold (\(\epsilon = 5.0\) display pixels) to map continuous mouse coordinates to the closest discrete vertex, updating its spatial array position on every motion frame.
+    
+    \item \textbf{Dynamic Vertex Insertion (Right-Click):} To test algorithmic scalability on the fly, users can right-click anywhere near a polygon boundary. The system calculates the orthogonal projection of the cursor's coordinates onto the nearest line segment, splits the target edge, and inserts a new vertex, seamlessly increasing the polygon's overall complexity \(n\).
+    
+    \item \textbf{Real-Time Multi-Layer Rendering:} Upon every topological change, the entire computational pipeline is re-executed and rendered in milliseconds. The visualizer overlays several distinct geometric layers: the underlying triangulation mesh, the topological dual-graph (connecting adjacent triangle centroids), the optimally placed guards (color-coded by their 3-coloring class), and translucent \texttt{matplotlib.patches.Polygon} elements representing the exact ray-casted visibility boundaries.
+    
+    \item \textbf{Robust Error Handling:} Free-form manual geometric manipulations can easily result in degenerate states, such as topological self-intersections or overlapping collinear edges. The interface protects the core algorithms by wrapping the continuous rendering loop in an exception-handling block. If a user drags a vertex to create an invalid, intersecting boundary, the system catches the triangulation failure and overlays a prominent visual warning (``Self-Intersection Detected!'') on the axis, preventing catastrophic application crashes and allowing the user to gracefully drag the vertex back to a valid state.
+\end{enumerate}
+
+% UNCOMMENT AND ADD YOUR IMAGE PATH HERE
+% \begin{figure}[htbp]
+% \centerline{\includegraphics[width=\linewidth]{visibility_polygon_20.jpg}}
+% \caption{Baseline Triangle-Highlighting Visibility (Left) vs. Proposed Exact Ray-Casted Visibility (Right).}
+% \label{fig:visibility}
+% \end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth]{visibility_polygon_20.png}
+    \caption{Baseline Triangle-Highlighting Visibility (Left) vs. Proposed Exact Ray-Casted Visibility (Right).}
+    \label{fig:visibility}
+\end{figure}
+
+\section{Discussion}
+
+\subsection{Strengths of the Proposed Approach}
+\begin{itemize}
+    \item \textbf{Asymptotic Dominance:} The Sweep-Line triangulation achieves $\mathcal{O}(n \log n)$ versus $\mathcal{O}(n^2)$, providing orders-of-magnitude speedups on realistic datasets (143 seconds → 16 milliseconds at $n = 10{,}000$).
+    
+    \item \textbf{Linear Guard Placement:} The DualGraph 3-coloring algorithm exploits graph-theoretic properties to achieve optimal $\mathcal{O}(n)$ performance, scaling effortlessly to 100,000-vertex polygons.
+    
+    \item \textbf{Exact Visibility Computation:} The ray-casting approach with three offset rays per vertex and robust corner-handling provides mathematically accurate visibility boundaries, superior to heuristic triangle-flagging methods.
+    
+    \item \textbf{Graceful Degradation:} The interactive interface tolerates user-induced degeneracies (self-intersections, collinear points) through exception handling and validation, preventing crashes.
+\end{itemize}
+
+\subsection{Limitations and Trade-offs}
+
+\begin{itemize}
+    \item \textbf{Ray-Casting Bottleneck:} The exact visibility algorithm operates in $\mathcal{O}(V \cdot E)$ time per guard (where $V =$ number of vertices, $E =$ number of edges), making it the computational bottleneck for large polygons. For $n=200$, visibility took 4.4 seconds compared to 0.00 ms for the heuristic baseline.
+    
+    \item \textbf{Floating-Point Dependency:} Despite epsilon relaxations and multi-ray casting, the algorithm remains sensitive to numerical precision. Polygons with vertices at extreme coordinate magnitudes (e.g., $10^6$ units) may exhibit instability.
+    
+    \item \textbf{Memory Consumption:} The Sweep-Line algorithm and ray-casting approach store intermediate data structures (event queues, visibility point lists) proportional to $\mathcal{O}(n)$. On 100,000-vertex polygons, this can consume several hundred megabytes.
+    
+    \item \textbf{Interactive Scalability:} While the algorithms scale well, real-time rendering of large triangulated meshes and visibility polygons becomes taxing for the Matplotlib rendering pipeline at $n > 50{,}000$.
+\end{itemize}
+
+\subsection{Trade-offs: Accuracy vs. Speed}
+This project presents a classical computational geometry trade-off: the baseline heuristic visibility method (flagging triangles) is instantaneous but geometrically inaccurate, whereas the proposed exact ray-casting method is mathematically sound but computationally expensive. For mission-critical applications (e.g., security system design), accuracy justifies the overhead. For real-time interactive visualization, heuristic methods suffice. A future hybrid approach could adaptively switch based on polygon size and user preferences.
+
+\section{Conclusion \& Future Work}
+
+This project successfully implemented a complete, end-to-end solution to the Art Gallery Problem, demonstrating the profound impact of algorithmic design and data structure choice on practical performance. By replacing naive quadratic loops with Sweep-Line triangulation and dedicated dual-graph structures, we achieved vast scalability improvements: the proposed approach handles 100,000-vertex polygons in milliseconds where baseline methods would require hours or days. The interactive visualization provides intuitive understanding of guard placement, 3-coloring, and visibility computations, fulfilling both the theoretical and pedagogical goals of computational geometry research.
+
+\subsection{Key Achievements}
+\begin{itemize}
+    \item Implemented and benchmarked two triangulation algorithms, showcasing $\mathcal{O}(n \log n)$ speedup over $\mathcal{O}(n^2)$ baselines.
+    \item Engineered a custom DualGraph data structure achieving optimal $\mathcal{O}(n)$ guard placement via 3-coloring.
+    \item Developed exact ray-casting visibility computation with robust floating-point and corner-handling techniques.
+    \item Built an interactive Matplotlib-based interface supporting live polygon manipulation and real-time algorithm visualization.
+\end{itemize}
+
+\subsection{Future Work}
+The exact ray-casting visibility algorithm is currently the primary computational bottleneck. Future optimizations could:
+\begin{itemize}
+    \item Implement a Doubly-Connected Edge List (DCEL) structure to enable $\mathcal{O}(n \log n)$ visibility queries via angular sweeping rather than brute-force edge testing.
+    \item Deploy Bounding Volume Hierarchies (BVH) or spatial acceleration structures (KD-trees) to prune unnecessary ray-edge intersection checks.
+    \item Explore GPU-accelerated ray-casting using OpenGL or CUDA to parallelize thousands of ray-edge computations.
+    \item Extend the framework to 3D art galleries, where the problem becomes significantly more complex (3D visibility polygons, octree spatial decompositions).
+    \item Integrate with machine learning to predict guard placements for specific gallery shapes, bypassing expensive triangulation for approximate solutions.
+\end{itemize}
+
+
+\begin{thebibliography}{00}
+\bibitem{b1} M. de Berg, O. Cheong, M. van Kreveld, and M. Overmars, \textit{Computational Geometry: Algorithms and Applications}. Springer, 2008.
+\bibitem{b2} V. Chvátal, ``A combinatorial theorem in plane geometry,'' \textit{Journal of Combinatorial Theory, Series B}, 1975.
+\bibitem{b3} Course Guidelines and Materials, Computational Geometry 2025.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,76 @@
+========================================
+ Processing polygon_small.json (8 vertices)
+========================================
+[Speed] Baseline Triangulation Time: 0.00 ms
+[Speed] Proposed Triangulation Time: 0.00 ms
+[Placement] Placed 2 guards using 3-Coloring. Time: 0.00 ms
+
+[Visibility Track] n < 1000, calculating exact visibility and visualizing...
+   Baseline Visibility Runtime: 0.00 ms
+   Proposed Visibility Runtime: 1.00 ms
+
+
+========================================
+ Processing polygon_20.json (20 vertices)
+========================================
+[Speed] Baseline Triangulation Time: 1.00 ms
+[Speed] Proposed Triangulation Time: 0.00 ms
+[Placement] Placed 5 guards using 3-Coloring. Time: 0.00 ms
+
+[Visibility Track] n < 1000, calculating exact visibility and visualizing...
+   Baseline Visibility Runtime: 0.00 ms
+   Proposed Visibility Runtime: 4.02 ms
+
+
+========================================
+ Processing polygon_80.json (80 vertices)
+========================================
+[Speed] Baseline Triangulation Time: 4.02 ms
+[Speed] Proposed Triangulation Time: 0.00 ms
+[Placement] Placed 23 guards using 3-Coloring. Time: 0.00 ms
+
+[Visibility Track] n < 1000, calculating exact visibility and visualizing...
+   Baseline Visibility Runtime: 0.00 ms
+   Proposed Visibility Runtime: 271.52 ms
+
+
+========================================
+ Processing polygon_200.json (200 vertices)
+========================================
+[Speed] Baseline Triangulation Time: 33.01 ms
+[Speed] Proposed Triangulation Time: 0.00 ms
+[Placement] Placed 65 guards using 3-Coloring. Time: 0.00 ms
+
+[Visibility Track] n < 1000, calculating exact visibility and visualizing...
+   Baseline Visibility Runtime: 0.00 ms
+   Proposed Visibility Runtime: 4400.75 ms
+
+
+========================================
+ Processing polygon_1000.json (1000 vertices)
+========================================
+[Speed] Baseline Triangulation Time: 825.09 ms
+[Speed] Proposed Triangulation Time: 2.00 ms
+[Placement] Placed 324 guards using 3-Coloring. Time: 2.00 ms
+
+[Visibility Track] Skipped visibility calculation and visualization (n >= 1000).
+
+
+========================================
+ Processing polygon_10000.json (10000 vertices)
+========================================
+[Speed] Baseline Triangulation Time: 143710.65 ms
+[Speed] Proposed Triangulation Time: 16.23 ms
+[Placement] Placed 3311 guards using 3-Coloring. Time: 56.61 ms
+
+[Visibility Track] Skipped visibility calculation and visualization (n >= 1000).
+
+
+========================================
+ Processing polygon_100000.json (100000 vertices)
+========================================
+[Speed] Baseline Triangulation Skipped (n >= 1e5)
+[Speed] Proposed Triangulation Time: 222.57 ms
+[Placement] Placed 33297 guards using 3-Coloring. Time: 370.54 ms
+
+[Visibility Track] Skipped visibility calculation and visualization (n >= 1000).
